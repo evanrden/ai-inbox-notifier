@@ -1,5 +1,5 @@
 """
-Email Monitor module — connects to QQ Mail/Foxmail via IMAP and fetches new emails.
+Email Monitor module — connects to any IMAP inbox (Gmail, Outlook, QQ Mail) and fetches new emails.
 """
 
 import logging
@@ -83,7 +83,7 @@ class EmailInfo:
 
 
 class EmailMonitor:
-    """Monitors a QQ Mail / Foxmail inbox for new emails via IMAP."""
+    """Monitors an IMAP inbox for new emails."""
 
     def __init__(self):
         self.server = config.IMAP_SERVER

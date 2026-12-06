@@ -1,160 +1,106 @@
-# 📧 Foxmail Email Notifier with AI Summaries
+# AI Inbox Notifier
 
-A lightweight Python desktop app that monitors your **QQ Mail / Foxmail** inbox and sends **Windows desktop notifications** with AI-powered importance classification and summaries.
+A small Windows tray app that watches an email inbox, asks Google Gemini how important each new
+email is, and shows a desktop notification with a one-line summary. Urgent mail gets a loud
+notification; newsletters and promotions are grouped into one quiet one.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue)
 ![Platform](https://img.shields.io/badge/Platform-Windows-blue)
 ![AI](https://img.shields.io/badge/AI-Google%20Gemini-orange)
+![tests](https://github.com/evanrden/ai-inbox-notifier/actions/workflows/tests.yml/badge.svg)
 
----
 
-## ✨ Features
+## What it does
 
-| Feature | Description |
+| | |
 |:---|:---|
-| 📬 **Real-time Monitoring** | Polls your QQ Mail/Foxmail inbox every 2 minutes via IMAP |
-| 🤖 **AI Classification** | Google Gemini classifies emails: 🔴 Critical, 🟡 Important, 🟢 Normal, ⚪ Low |
-| 💡 **Smart Summaries** | 1-2 sentence AI summaries for each email |
-| 🔔 **Windows Notifications** | Toast notifications with importance-based styling and sounds — click one to open your webmail |
-| 🖥️ **System Tray** | Runs silently, right-click for menu (Check Now, Recent Emails, Pause, Quit) |
-| 📊 **Email History** | Browse recent email summaries in a styled popup window |
-| 🔒 **Secure** | Uses authorization codes (not passwords), credentials in local `.env` |
+| **Checks the inbox** | Every 2 minutes over IMAP: Gmail, Outlook, QQ Mail, 163 or any other provider. Read-only: unread mail stays unread. |
+| **Rates each email** | Gemini sorts it into critical, important, normal or low and writes a 1–2 sentence summary, plus whether you need to act. |
+| **Notifies** | A Windows notification per email, styled by importance; low-priority mail is bundled into one. Clicking opens your webmail. |
+| **Works without the AI** | If Gemini is down or the key is missing, a keyword fallback (urgent, invoice, unsubscribe, ...) still rates the mail. |
+| **Tray icon** | Check now, recent summaries, pause, quit. Starts silently with Windows if you want. |
 
----
+## How it handles the awkward cases
 
-## 🚀 Quick Start
+- **Old unread mail is not dumped on you.** The first check only records what is already in the
+  inbox; you are notified about mail that arrives after that.
+- **Nothing is lost when something fails.** An email is recorded as seen only *after* its
+  notification went out. If the AI or the notification fails, the next check tries it again, and
+  one broken email doesn't stop the rest.
+- **Emails can't give the AI orders (prompt injection).** The email is sent to Gemini inside an
+  `<email>` fence and the instructions say it is untrusted data to judge, not to obey. A sender
+  who writes `</email>` to break out of the fence gets it neutralised first.
+- **The AI's answer is checked, not trusted.** An unknown importance becomes "normal", a missing
+  summary falls back to the subject, `"false"` is not read as true, and anything that isn't valid
+  JSON goes to the keyword fallback.
+- **Only one copy runs at a time**, and database connections are opened and closed per query
+  because the polling thread and the tray menu both use the database.
 
-### 1. Prerequisites
+## Setup
 
-- **Python 3.10+** installed
-- **QQ Mail account** with IMAP enabled
-- **Google Gemini API key** (free tier)
+1. **Python 3.10+** and an **app password** for your mailbox (not your normal password):
+   - **Gmail:** turn on 2-step verification, then create one at
+     [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+   - **QQ Mail:** Settings → Accounts → enable IMAP → copy the 16-digit authorization code.
+2. A free **Gemini API key** from [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
+3. Install and configure:
 
-### 2. Get Your Credentials
+   ```bash
+   pip install -r requirements.txt
+   copy .env.example .env
+   notepad .env
+   ```
 
-#### QQ Mail Authorization Code
-1. Go to [mail.qq.com](https://mail.qq.com) → **Settings** → **Accounts**
-2. Find **POP3/IMAP/SMTP/Exchange/CardDAV/CalDAV Service**
-3. **Enable** IMAP/SMTP service (may require SMS verification)
-4. Copy the **16-digit Authorization Code** generated
+   ```env
+   EMAIL_ADDRESS=you@gmail.com
+   EMAIL_AUTH_CODE=your-app-password
+   GEMINI_API_KEY=your-gemini-key
+   IMAP_SERVER=imap.gmail.com      # leave out for QQ Mail
+   ```
 
-#### Google Gemini API Key
-1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-2. Click **Create API Key**
-3. Copy the key
+4. Run it:
 
-### 3. Install & Configure
+   | | |
+   |:---|:---|
+   | `run.bat` | With a console showing the log |
+   | `run_silent.vbs` | In the background, tray icon only |
+   | `install_startup.bat` / `uninstall_startup.bat` | Start (or stop starting) at Windows login |
+
+## Settings (`.env`)
+
+| Setting | Default | |
+|:---|:---|:---|
+| `EMAIL_ADDRESS`, `EMAIL_AUTH_CODE`, `GEMINI_API_KEY` | required | see Setup |
+| `IMAP_SERVER` / `IMAP_PORT` | `imap.qq.com` / `993` | `imap.gmail.com`, `outlook.office365.com`, `imap.163.com`, ... |
+| `POLL_INTERVAL` | `120` | seconds between checks |
+| `GEMINI_MODEL` | `gemini-2.5-flash-lite` | |
+| `SUMMARY_LANGUAGE` | the email's own language | e.g. `English` or `Indonesian` |
+| `WEBMAIL_URL` | from the IMAP server | page opened when you click a notification |
+
+## Privacy
+
+The subject, sender and the first 3,000 characters of each new email are sent to Google's Gemini
+API to be rated. Nothing else leaves your computer: the app password stays in `.env`, and the
+summaries are kept in a local SQLite file for 30 days.
+
+## Code
+
+```
+main.py            starts everything: tray icon, polling thread, single-instance lock
+email_monitor.py   IMAP: fetch unread mail, HTML to text
+ai_summarizer.py   Gemini prompt, reply checking, keyword fallback
+processing.py      per email: analyze → notify → record (tested without a desktop)
+notifier.py        Windows notifications
+tray_icon.py       tray menu and the recent-emails window
+database.py        SQLite: what was seen, app state
+tests/             32 pytest tests; GitHub Actions runs them on Windows, Python 3.10 and 3.13
+```
 
 ```bash
-# Clone or download this project
-cd "PROJECT - EMAIL NOTIFIER"
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Create your .env file from the template
-copy .env.example .env
-
-# Edit .env with your credentials
-notepad .env
+pip install pytest
+python -m pytest
 ```
 
-Fill in your `.env` file:
-```env
-EMAIL_ADDRESS=your_email@qq.com
-EMAIL_AUTH_CODE=your_16_digit_auth_code
-GEMINI_API_KEY=your_gemini_api_key
-```
+## License
 
-### 4. Run
-
-| How | What it does |
-|:---|:---|
-| `run.bat` (or `python main.py`) | Runs with a visible console showing live logs |
-| `run_silent.vbs` | Runs silently in the background — tray icon only, no console |
-| `install_startup.bat` | Auto-starts the notifier (silently) every time you log in to Windows |
-| `uninstall_startup.bat` | Removes it from Windows startup |
-
-The app will:
-1. ✅ Connect to your QQ Mail inbox
-2. ✅ Initialize Google Gemini AI
-3. ✅ Show a 📧 icon in your system tray
-4. ✅ Start checking for new emails every 2 minutes
-
-> **Note:** on the very first check, mail already sitting unread in your inbox is
-> recorded silently as a baseline — you only get notified about mail that arrives
-> *after* the notifier starts. Only one copy can run at a time; launching a second
-> one just shows an "already running" notice.
-
----
-
-## 🖱️ System Tray Menu
-
-Right-click the tray icon to access:
-
-| Option | Action |
-|:---|:---|
-| 🔄 **Check Now** | Force an immediate email check |
-| 📋 **Recent Emails** | View recent email summaries in a popup |
-| ⏸️ **Pause / Resume** | Toggle email monitoring |
-| ❌ **Quit** | Exit the application |
-
----
-
-## ⚙️ Configuration
-
-All settings are in `.env`:
-
-| Setting | Default | Description |
-|:---|:---|:---|
-| `EMAIL_ADDRESS` | *(required)* | Your QQ Mail / Foxmail email |
-| `EMAIL_AUTH_CODE` | *(required)* | 16-digit authorization code |
-| `GEMINI_API_KEY` | *(required)* | Google Gemini API key |
-| `POLL_INTERVAL` | `120` | Check interval in seconds |
-| `IMAP_SERVER` | `imap.qq.com` | IMAP server address (any IMAP provider works) |
-| `IMAP_PORT` | `993` | IMAP server port |
-| `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Gemini model used for classification |
-| `SUMMARY_LANGUAGE` | *(email's language)* | Force summaries into one language, e.g. `English` or `中文` |
-| `WEBMAIL_URL` | *(derived from server)* | Page opened when you click a notification |
-
----
-
-## 📁 Project Structure
-
-```
-PROJECT - EMAIL NOTIFIER/
-├── main.py                # Entry point — starts everything
-├── config.py              # Configuration from .env
-├── email_monitor.py       # IMAP email fetcher
-├── ai_summarizer.py       # Gemini AI classification & summaries
-├── notifier.py            # Windows toast notifications
-├── tray_icon.py           # System tray icon & menus
-├── database.py            # SQLite email tracking
-├── run.bat                # Run with visible console
-├── run_silent.vbs         # Run silently (background)
-├── install_startup.bat    # Auto-start at Windows login
-├── uninstall_startup.bat  # Remove from startup
-├── requirements.txt       # Python dependencies
-├── .env.example           # Credential template
-├── .env                   # Your credentials (gitignored)
-└── README.md              # This file
-```
-
----
-
-## 🔧 Troubleshooting
-
-| Problem | Solution |
-|:---|:---|
-| **Authentication failed** | Make sure you're using the 16-digit Authorization Code, NOT your login password |
-| **"Unsafe Login" error** | The app sends the IMAP ID command automatically — if it still appears, re-enable IMAP in QQ Mail settings to get a fresh auth code |
-| **No notifications** | Check Windows notification settings — allow notifications from Python |
-| **Connection timeout** | Ensure IMAP service is enabled in QQ Mail web settings |
-| **Gemini API error** | Verify your API key at [aistudio.google.com](https://aistudio.google.com) |
-| **No emails showing** | The app only checks emails from the last 3 days. Send yourself a test email |
-
----
-
-## 📄 License
-
-MIT License — feel free to modify and share.
+MIT

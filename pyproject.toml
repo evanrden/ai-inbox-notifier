@@ -1,7 +1,12 @@
 # Marks this folder as its own project root so the IDE stops resolving
 # imports against C:\Users\LEGION (the uv workspace root in the home dir).
 [project]
-name = "email-notifier"
+name = "ai-inbox-notifier"
 version = "1.0.0"
-description = "QQ Mail/Foxmail desktop notifier with Gemini AI summaries"
+description = "Desktop notifier that rates and summarises new email with Gemini AI"
 requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+

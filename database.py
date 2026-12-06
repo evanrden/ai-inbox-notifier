@@ -3,19 +3,44 @@ Database module — SQLite storage for tracking seen emails and storing summarie
 """
 
 import sqlite3
-import json
+import threading
+from contextlib import contextmanager
 from datetime import datetime
-from pathlib import Path
-from config import DB_PATH
+from typing import Iterator
+
+import config
+
+# The tables are created once per database file, not on every query.
+_ready: set[str] = set()
+_ready_lock = threading.Lock()
 
 
-def get_connection() -> sqlite3.Connection:
-    """Get a database connection, creating tables if needed."""
-    conn = sqlite3.connect(str(DB_PATH))
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    """
+    Open a connection, commit on success, and always close it.
+
+    `with sqlite3.connect(...) as conn` only commits or rolls back; it does not
+    close the connection, so every query used to leave one open. The polling
+    thread and the tray menu both read the database, so each call gets its own
+    short-lived connection instead of sharing one across threads.
+    """
+    path = str(config.DB_PATH)
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    _create_tables(conn)
-    return conn
+    try:
+        with _ready_lock:
+            if path not in _ready:
+                conn.execute("PRAGMA journal_mode=WAL")
+                _create_tables(conn)
+                _ready.add(path)
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def _create_tables(conn: sqlite3.Connection):
@@ -44,12 +69,11 @@ def _create_tables(conn: sqlite3.Connection):
         CREATE INDEX IF NOT EXISTS idx_seen_emails_importance
             ON seen_emails(importance);
     """)
-    conn.commit()
 
 
 def is_email_seen(uid: str) -> bool:
     """Check if an email UID has already been processed."""
-    with get_connection() as conn:
+    with _connect() as conn:
         row = conn.execute(
             "SELECT 1 FROM seen_emails WHERE uid = ?", (uid,)
         ).fetchone()
@@ -66,7 +90,7 @@ def mark_email_seen(
     summary: str = "",
 ):
     """Record an email as seen with its summary."""
-    with get_connection() as conn:
+    with _connect() as conn:
         conn.execute(
             """
             INSERT OR REPLACE INTO seen_emails
@@ -84,17 +108,16 @@ def mark_email_seen(
                 datetime.now().isoformat(),
             ),
         )
-        conn.commit()
 
 
 def get_recent_emails(limit: int = 15) -> list[dict]:
     """Get the most recent email summaries."""
-    with get_connection() as conn:
+    with _connect() as conn:
         rows = conn.execute(
             """
             SELECT uid, subject, sender, date_received, importance, summary, notified_at
             FROM seen_emails
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, rowid DESC
             LIMIT ?
             """,
             (limit,),
@@ -104,14 +127,14 @@ def get_recent_emails(limit: int = 15) -> list[dict]:
 
 def get_email_count() -> int:
     """Get total number of tracked emails."""
-    with get_connection() as conn:
+    with _connect() as conn:
         row = conn.execute("SELECT COUNT(*) as cnt FROM seen_emails").fetchone()
         return row["cnt"]
 
 
 def get_state(key: str, default: str = "") -> str:
     """Get a persistent app state value."""
-    with get_connection() as conn:
+    with _connect() as conn:
         row = conn.execute(
             "SELECT value FROM app_state WHERE key = ?", (key,)
         ).fetchone()
@@ -120,17 +143,16 @@ def get_state(key: str, default: str = "") -> str:
 
 def set_state(key: str, value: str):
     """Set a persistent app state value."""
-    with get_connection() as conn:
+    with _connect() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)",
             (key, value),
         )
-        conn.commit()
 
 
 def clear_old_emails(days: int = 30):
     """Remove emails older than the specified number of days."""
-    with get_connection() as conn:
+    with _connect() as conn:
         conn.execute(
             """
             DELETE FROM seen_emails
@@ -138,4 +160,3 @@ def clear_old_emails(days: int = 30):
             """,
             (f"-{days}",),
         )
-        conn.commit()

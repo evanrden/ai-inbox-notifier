@@ -100,9 +100,9 @@ class TrayApp:
         """Start the system tray icon. This blocks the calling thread."""
         icon_image = create_tray_icon_image()
         self._icon = pystray.Icon(
-            name="foxmail_notifier",
+            name="ai_inbox_notifier",
             icon=icon_image,
-            title="Foxmail Email Notifier",
+            title="AI Inbox Notifier",
             menu=self._build_menu(),
         )
         logger.info("System tray icon started")
@@ -172,7 +172,7 @@ class TrayApp:
             recent = database.get_recent_emails(limit=15)
 
             root = tk.Tk()
-            root.title("📬 Recent Emails — Foxmail Notifier")
+            root.title("📬 Recent Emails — AI Inbox Notifier")
             root.geometry("700x500")
             root.configure(bg="#1a1a2e")
 

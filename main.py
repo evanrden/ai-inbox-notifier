@@ -1,8 +1,8 @@
 """
 ╔══════════════════════════════════════════════════════════╗
-║       📧  Foxmail Email Notifier with AI Summaries      ║
+║            📧  AI Inbox Notifier                         ║
 ║                                                          ║
-║  Monitors your QQ Mail / Foxmail inbox via IMAP,         ║
+║  Monitors any IMAP inbox (Gmail, Outlook, QQ Mail),      ║
 ║  classifies importance with Google Gemini AI,            ║
 ║  and sends Windows desktop notifications.                ║
 ╚══════════════════════════════════════════════════════════╝
@@ -34,6 +34,7 @@ import database
 from email_monitor import EmailMonitor
 from ai_summarizer import AISummarizer
 from notifier import Notifier
+from processing import process_emails
 from tray_icon import TrayApp
 
 # ── Logging Setup ─────────────────────────────────────────
@@ -192,72 +193,14 @@ class EmailNotifierApp:
 
             logger.info(f"Processing {len(new_emails)} new email(s)...")
 
-            # Analyze and notify for each email
-            low_priority_batch = []
-
-            for email in new_emails:
-                # AI analysis
-                analysis = self.summarizer.analyze_email(
-                    subject=email.subject,
-                    sender=email.sender,
-                    sender_name=email.sender_name,
-                    body=email.get_truncated_body(),
-                    has_attachments=email.has_attachments,
-                )
-
-                # Log the analysis
-                logger.info(
-                    f"  {analysis.emoji} [{analysis.label}] "
-                    f"{email.sender}: {email.subject}"
-                )
-                logger.info(f"    Summary: {analysis.summary}")
-                if analysis.action_needed:
-                    logger.info(f"    Action: {analysis.action_description}")
-
-                # Save to database
-                database.mark_email_seen(
-                    uid=email.uid,
-                    message_id=email.message_id,
-                    subject=email.subject,
-                    sender=email.sender,
-                    date_received=email.date.isoformat() if email.date else "",
-                    importance=analysis.importance,
-                    summary=analysis.summary,
-                )
-
-                # Send notification based on importance
-                if analysis.importance in ("critical", "important"):
-                    self.notifier.send_notification(
-                        subject=email.subject,
-                        sender=email.sender_name or email.sender,
-                        summary=analysis.summary,
-                        importance=analysis.importance,
-                        action_needed=analysis.action_needed,
-                    )
-                elif analysis.importance == "normal":
-                    self.notifier.send_notification(
-                        subject=email.subject,
-                        sender=email.sender_name or email.sender,
-                        summary=analysis.summary,
-                        importance="normal",
-                        action_needed=False,
-                    )
-                else:
-                    # Low priority — batch
-                    low_priority_batch.append({
-                        "sender": email.sender_name or email.sender,
-                        "subject": email.subject,
-                        "summary": analysis.summary,
-                    })
-
-            # Send batch notification for low-priority emails
-            if low_priority_batch:
-                self.notifier.send_batch_summary(low_priority_batch)
+            # Analyze, notify, then record each one (see processing.py)
+            result = process_emails(new_emails, self.summarizer, self.notifier)
 
             if self.tray:
-                self.tray.update_status(
-                    f"📬 {len(new_emails)} new ({now})"
-                )
+                status = f"📬 {len(new_emails)} new ({now})"
+                if result.failed:
+                    status += f", {len(result.failed)} to retry"
+                self.tray.update_status(status)
 
         except Exception as e:
             logger.error(f"Check failed: {e}")
@@ -325,10 +268,10 @@ class EmailNotifierApp:
         banner = """
 ╔══════════════════════════════════════════════════════════╗
 ║                                                          ║
-║   📧  Foxmail Email Notifier                             ║
+║   📧  AI Inbox Notifier                                  ║
 ║       with AI-Powered Summaries                          ║
 ║                                                          ║
-║   • Monitors QQ Mail / Foxmail via IMAP                  ║
+║   • Monitors any IMAP inbox (Gmail, Outlook, QQ Mail)    ║
 ║   • Classifies email importance with Gemini AI           ║
 ║   • Sends Windows desktop notifications                  ║
 ║   • Runs silently in system tray                         ║

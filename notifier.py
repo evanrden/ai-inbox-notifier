@@ -118,14 +118,14 @@ class Notifier:
                         "src": style.get("audio", "ms-winsoundevent:Notification.Default"),
                         "loop": "false",
                     },
-                    app_id="Foxmail Email Notifier",
+                    app_id="AI Inbox Notifier",
                     **extra,
                 )
             except Exception as e:
                 logger.error(f"Toast notification failed: {e}")
                 # Attempt simpler notification
                 try:
-                    toast(title, body, app_id="Foxmail Email Notifier", **extra)
+                    toast(title, body, app_id="AI Inbox Notifier", **extra)
                 except Exception:
                     logger.error("Simple toast also failed")
 
@@ -179,7 +179,7 @@ class Notifier:
                     title,
                     message,
                     duration="short",
-                    app_id="Foxmail Email Notifier",
+                    app_id="AI Inbox Notifier",
                 )
             except Exception as e:
                 logger.error(f"Status notification failed: {e}")

@@ -87,7 +87,7 @@ def validate_config() -> list[str]:
 def print_config_status():
     """Print configuration status for debugging."""
     print("─" * 50)
-    print("  📧 Foxmail Email Notifier — Configuration")
+    print("  📧 AI Inbox Notifier — Configuration")
     print("─" * 50)
     print(f"  IMAP Server:    {IMAP_SERVER}:{IMAP_PORT}")
     print(f"  Email Address:  {'⚠️  NOT SET' if _is_unset(EMAIL_ADDRESS) else EMAIL_ADDRESS}")
