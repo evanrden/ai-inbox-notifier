@@ -1,0 +1,7 @@
+# Marks this folder as its own project root so the IDE stops resolving
+# imports against C:\Users\LEGION (the uv workspace root in the home dir).
+[project]
+name = "email-notifier"
+version = "1.0.0"
+description = "QQ Mail/Foxmail desktop notifier with Gemini AI summaries"
+requires-python = ">=3.10"

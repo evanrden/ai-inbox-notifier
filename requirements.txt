@@ -1,0 +1,7 @@
+imap-tools>=1.7.0
+google-genai>=1.0.0
+win11toast>=0.34
+pystray>=0.19.0
+Pillow>=10.0.0
+python-dotenv>=1.0.0
+beautifulsoup4>=4.12.0
