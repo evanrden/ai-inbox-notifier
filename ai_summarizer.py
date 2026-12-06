@@ -2,19 +2,26 @@
 AI Summarizer module — uses Google Gemini API to classify and summarize emails.
 """
 
-import logging
 import json
+import logging
 import re
 import traceback
 from dataclasses import dataclass
-from typing import Optional
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 import config
 
 logger = logging.getLogger("email_notifier.ai")
+
+# 429: too many requests (the free tier allows a few per minute); 503: model overloaded.
+# Both pass on their own, so the email should wait for the next check, not be guessed at.
+TEMPORARY_ERRORS = {429, 503}
+
+
+class AIBusy(Exception):
+    """Gemini asked us to slow down. Try the remaining emails on the next check."""
 
 # Importance levels with display info
 IMPORTANCE_LEVELS = {
@@ -58,7 +65,7 @@ Respond ONLY with valid JSON in this exact format:
 """
 
 
-def _defang(text: Optional[str]) -> str:
+def _defang(text: str | None) -> str:
     """Stop text written by the sender from opening or closing the <email> fence."""
     return re.sub(r"<\s*(/?)\s*email\s*>", r"[\1email]", text or "", flags=re.IGNORECASE)
 
@@ -101,8 +108,8 @@ class AISummarizer:
     """Uses Google Gemini to classify and summarize emails."""
 
     def __init__(self):
-        self._client: Optional[genai.Client] = None
-        self._gen_config: Optional[types.GenerateContentConfig] = None
+        self._client: genai.Client | None = None
+        self._gen_config: types.GenerateContentConfig | None = None
         self._initialized = False
 
     def initialize(self) -> tuple[bool, str]:
@@ -162,7 +169,9 @@ class AISummarizer:
         """
         Analyze an email using Gemini AI.
         Returns an EmailAnalysis with importance and summary.
-        Falls back to keyword-based analysis if AI fails.
+        Falls back to keyword-based analysis if AI fails, except when Gemini is
+        only busy (rate limit, overload): then AIBusy is raised so the email
+        waits for the next check instead of getting a worse keyword guess.
         """
         if not self._initialized or not self._client:
             logger.warning("AI not initialized, using fallback analysis")
@@ -177,6 +186,11 @@ class AISummarizer:
             if response_text:
                 return self._parse_response(response_text, subject, sender, body)
 
+        except errors.APIError as e:
+            if e.code in TEMPORARY_ERRORS:
+                logger.warning(f"Gemini is busy ({e.code}); leaving the rest for the next check")
+                raise AIBusy(str(e)) from e
+            logger.error(f"Gemini analysis failed: {e}")
         except Exception as e:
             logger.error(f"Gemini analysis failed: {e}")
             logger.debug(traceback.format_exc())

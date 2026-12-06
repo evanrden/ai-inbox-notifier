@@ -4,9 +4,9 @@ Database module — SQLite storage for tracking seen emails and storing summarie
 
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Iterator
 
 import config
 
@@ -63,6 +63,14 @@ def _create_tables(conn: sqlite3.Connection):
             value TEXT
         );
 
+        -- Emails that failed to process, and how often (see processing.py)
+        CREATE TABLE IF NOT EXISTS failures (
+            uid        TEXT PRIMARY KEY,
+            attempts   INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            updated_at TEXT DEFAULT (datetime('now'))
+        );
+
         CREATE INDEX IF NOT EXISTS idx_seen_emails_date
             ON seen_emails(date_received DESC);
 
@@ -110,6 +118,30 @@ def mark_email_seen(
         )
 
 
+def record_failure(uid: str, error: str) -> int:
+    """Count one more failed attempt for this email; returns the total so far."""
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO failures (uid, attempts, last_error, updated_at)
+            VALUES (?, 1, ?, datetime('now'))
+            ON CONFLICT(uid) DO UPDATE SET
+                attempts = attempts + 1,
+                last_error = excluded.last_error,
+                updated_at = excluded.updated_at
+            """,
+            (uid, error[:500]),
+        )
+        row = conn.execute("SELECT attempts FROM failures WHERE uid = ?", (uid,)).fetchone()
+        return row["attempts"]
+
+
+def clear_failure(uid: str):
+    """Forget the failed attempts of an email that has now been handled."""
+    with _connect() as conn:
+        conn.execute("DELETE FROM failures WHERE uid = ?", (uid,))
+
+
 def get_recent_emails(limit: int = 15) -> list[dict]:
     """Get the most recent email summaries."""
     with _connect() as conn:
@@ -151,12 +183,16 @@ def set_state(key: str, value: str):
 
 
 def clear_old_emails(days: int = 30):
-    """Remove emails older than the specified number of days."""
+    """Remove emails (and stale failure counts) older than the specified number of days."""
     with _connect() as conn:
         conn.execute(
             """
             DELETE FROM seen_emails
             WHERE created_at < datetime('now', ? || ' days')
             """,
+            (f"-{days}",),
+        )
+        conn.execute(
+            "DELETE FROM failures WHERE updated_at < datetime('now', ? || ' days')",
             (f"-{days}",),
         )

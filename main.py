@@ -12,8 +12,8 @@ import ctypes
 import logging
 import os
 import sys
-import time
 import threading
+import time
 from datetime import datetime
 
 # Under pythonw.exe there is no console: stdout/stderr are None and any
@@ -31,8 +31,8 @@ for _stream in (sys.stdout, sys.stderr):
 
 import config
 import database
-from email_monitor import EmailMonitor
 from ai_summarizer import AISummarizer
+from email_monitor import EmailMonitor
 from notifier import Notifier
 from processing import process_emails
 from tray_icon import TrayApp
@@ -198,8 +198,9 @@ class EmailNotifierApp:
 
             if self.tray:
                 status = f"📬 {len(new_emails)} new ({now})"
-                if result.failed:
-                    status += f", {len(result.failed)} to retry"
+                waiting = len(result.failed) + len(result.deferred)
+                if waiting:
+                    status += f", {waiting} for the next check"
                 self.tray.update_status(status)
 
         except Exception as e:

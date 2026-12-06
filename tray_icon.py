@@ -5,13 +5,13 @@ System Tray Icon module — runs the app silently in the Windows system tray.
 import logging
 import threading
 import tkinter as tk
-from tkinter import scrolledtext
-from typing import Callable, Optional
+from collections.abc import Callable
 from datetime import datetime
+from tkinter import scrolledtext
 
-from PIL import Image, ImageDraw, ImageFont
 import pystray
-from pystray import MenuItem, Menu
+from PIL import Image, ImageDraw, ImageFont
+from pystray import Menu, MenuItem
 
 import database
 
@@ -54,7 +54,7 @@ def create_tray_icon_image() -> Image.Image:
     # "!" on the dot
     try:
         font = ImageFont.truetype("arial.ttf", 11)
-    except (OSError, IOError):
+    except OSError:
         font = ImageFont.load_default()
     draw.text((49, 3), "!", fill="white", font=font)
 
@@ -66,15 +66,15 @@ class TrayApp:
 
     def __init__(
         self,
-        on_check_now: Optional[Callable] = None,
-        on_quit: Optional[Callable] = None,
-        on_toggle_pause: Optional[Callable] = None,
+        on_check_now: Callable | None = None,
+        on_quit: Callable | None = None,
+        on_toggle_pause: Callable | None = None,
     ):
         self._on_check_now = on_check_now
         self._on_quit = on_quit
         self._on_toggle_pause = on_toggle_pause
         self._paused = False
-        self._icon: Optional[pystray.Icon] = None
+        self._icon: pystray.Icon | None = None
         self._status = "Starting..."
         self._recent_window_open = threading.Event()
 
@@ -235,7 +235,7 @@ class TrayApp:
                     "  Emails will appear here after the first check.\n",
                 )
             else:
-                for i, email in enumerate(recent):
+                for email in recent:
                     importance = email.get("importance", "normal")
                     emoji_map = {
                         "critical": "🔴",

@@ -27,6 +27,12 @@ notification; newsletters and promotions are grouped into one quiet one.
 - **Nothing is lost when something fails.** An email is recorded as seen only *after* its
   notification went out. If the AI or the notification fails, the next check tries it again, and
   one broken email doesn't stop the rest.
+- **...but nothing is retried forever.** After 3 failed checks an email is recorded as "could not
+  be analyzed" and you get one plain notification for it, instead of the app calling the AI about
+  it every 2 minutes.
+- **The free Gemini tier's rate limit is respected.** When Gemini answers "too many requests" (or
+  is overloaded), the remaining emails wait for the next check instead of getting a worse keyword
+  guess, and that wait doesn't count as a failure.
 - **Emails can't give the AI orders (prompt injection).** The email is sent to Gemini inside an
   `<email>` fence and the instructions say it is untrusted data to judge, not to obey. A sender
   who writes `</email>` to break out of the fence gets it neutralised first.
@@ -92,13 +98,14 @@ ai_summarizer.py   Gemini prompt, reply checking, keyword fallback
 processing.py      per email: analyze → notify → record (tested without a desktop)
 notifier.py        Windows notifications
 tray_icon.py       tray menu and the recent-emails window
-database.py        SQLite: what was seen, app state
-tests/             32 pytest tests; GitHub Actions runs them on Windows, Python 3.10 and 3.13
+database.py        SQLite: what was seen, failed attempts, app state
+tests/             40 pytest tests; GitHub Actions runs them and ruff on Windows, Python 3.10 and 3.13
 ```
 
 ```bash
-pip install pytest
+pip install pytest ruff
 python -m pytest
+ruff check .
 ```
 
 ## License

@@ -6,10 +6,9 @@ import logging
 import traceback
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Optional
 
 from bs4 import BeautifulSoup
-from imap_tools import MailBox, AND, MailMessage
+from imap_tools import AND, MailBox, MailMessage
 
 import config
 import database
@@ -90,7 +89,7 @@ class EmailMonitor:
         self.port = config.IMAP_PORT
         self.email = config.EMAIL_ADDRESS
         self.auth_code = config.EMAIL_AUTH_CODE
-        self._last_check: Optional[datetime] = None
+        self._last_check: datetime | None = None
 
     def _open_mailbox(self, readonly: bool = True) -> MailBox:
         """
@@ -182,7 +181,7 @@ class EmailMonitor:
 
         return new_emails
 
-    def _parse_message(self, msg: MailMessage) -> Optional[EmailInfo]:
+    def _parse_message(self, msg: MailMessage) -> EmailInfo | None:
         """Parse an IMAP message into an EmailInfo object."""
         try:
             # Extract sender name
@@ -211,7 +210,7 @@ class EmailMonitor:
             return None
 
     @property
-    def last_check(self) -> Optional[datetime]:
+    def last_check(self) -> datetime | None:
         """Get the timestamp of the last successful check."""
         if self._last_check:
             return self._last_check

@@ -4,7 +4,6 @@ Notifier module — Windows toast notifications with importance-based styling.
 
 import logging
 import threading
-from typing import Optional
 
 import config
 
@@ -105,7 +104,7 @@ class Notifier:
             logger.info(f"[NOTIFICATION] {title}")
             logger.info(f"  {body}")
 
-    def _send_toast(self, title: str, body: str, style: dict, on_click: Optional[str] = None):
+    def _send_toast(self, title: str, body: str, style: dict, on_click: str | None = None):
         """Send the actual Windows toast notification in a thread."""
         def _do_toast():
             extra = {"on_click": on_click} if on_click else {}
@@ -147,7 +146,7 @@ class Notifier:
         title = f"📬 {count} New Email{'s' if count > 1 else ''}"
 
         lines = []
-        for i, email in enumerate(email_summaries[:5]):  # Max 5 in batch
+        for email in email_summaries[:5]:  # Max 5 in batch
             sender = email.get("sender", "Unknown")
             subject = email.get("subject", "No Subject")
             lines.append(f"  • {sender}: {subject}")

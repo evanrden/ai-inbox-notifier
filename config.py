@@ -4,6 +4,7 @@ Configuration module — loads settings from .env file.
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 # Load .env from the project root
