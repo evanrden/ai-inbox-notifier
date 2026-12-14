@@ -51,7 +51,8 @@ notification; newsletters and promotions are grouped into one quiet one.
 2. A free **Gemini API key** from [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
 3. Install and configure:
 
-   ```bash
+   ```bat
+   :: Windows Command Prompt
    pip install -r requirements.txt
    copy .env.example .env
    notepad .env

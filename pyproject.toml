@@ -1,5 +1,3 @@
-# Marks this folder as its own project root so the IDE stops resolving
-# imports against C:\Users\LEGION (the uv workspace root in the home dir).
 [project]
 name = "ai-inbox-notifier"
 version = "1.0.0"
